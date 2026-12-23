@@ -1,31 +1,38 @@
-import "std/testing"
 import "std/text"
 
-# `when_failed` hands back the bare reason, so this names a reason type and
-# never an err — json cannot rescue what json raised.
-test_decode_array = same? (decode "[1, 2, 3]") [1 2 3]
+test_decode_array = decodes? "[1, 2, 3]" [1 2 3]
 
 test_decode_bool = decode "true"
 
-test_decode_escapes = same? (decode "\"a\\n\\\"b\\\"\"") "a\n\"b\""
+test_decode_escapes = decodes? "\"a\\n\\\"b\\\"\"" "a\n\"b\""
 
-test_decode_float = same? (decode "3.25") 3.25
+test_decode_float = decodes? "3.25" 3.25
 
-test_decode_int = same? (decode "42") 42
+test_decode_exponent = decodes? "1e3" 1000.0
+
+test_decode_exponent_upper = decodes? "2E2" 200.0
+
+# the mark is a `.` here and an `e` further on: a scan that forgot the first
+# one on reaching the second would hand these digits to the integer reader
+test_decode_exponent_signed = decodes? "1.5e2" 150.0
+
+test_decode_int = decodes? "42" 42
+
+test_decode_negative = decodes? "-7" (0 - 7)
 
 test_decode_nested =
   decoded = decode "\{\"a\": [1, \{\"b\": null}]}"
   same? decoded { "a":[1 { "b":json_null }] }
 
-test_decode_object = same? (decode "\{\"a\": 1, \"b\": 2}") { "a":1 "b":2 }
+test_decode_object = decodes? "\{\"a\": 1, \"b\": 2}" { "a":1 "b":2 }
 
-test_decode_string = same? (decode "\"hello\"") "hello"
+test_decode_string = decodes? "\"hello\"" "hello"
 
-test_decode_surrogate_pair = same? (decode "\"\\ud83c\\udf8c\"") "🎌"
+test_decode_surrogate_pair = decodes? "\"\\ud83c\\udf8c\"" "🎌"
 
-test_decode_unicode = same? (decode "\"\\u00e9\"") "é"
+test_decode_unicode = decodes? "\"\\u00e9\"" "é"
 
-test_decode_whitespace = same? (decode "  [ 1 , 2 ]  ") [1 2]
+test_decode_whitespace = decodes? "  [ 1 , 2 ]  " [1 2]
 
 test_encode_empty_list = encode [] == "[]"
 
@@ -41,31 +48,53 @@ test_encode_nested =
   value = { "a":true "b":[1 2] }
   encode value == "\{\"a\":true,\"b\":[1,2]}"
 
-test_error_position =
-  decoded = decode! "[1, nope]"
-  testing/when_failed decoded (r -> r.position == 5)
+test_error_position = refused_at (decode "[1, nope]") == 5
 
-test_error_trailing =
-  decoded = decode! "1 x"
-  testing/when_failed decoded (r -> r.position == 3)
+test_error_bad_hex = refused_at (decode "\"\\u12g4\"") == 2
 
-test_plain_decode_answers_none = decode "[1, nope]" == none
+test_error_hex_cut_short = refused_at (decode "\"\\u12") == 2
+
+test_error_in_a_map = refused_at (decode "\{\"a\": nope}") == 7
+
+test_error_no_colon = refused_for (decode "\{\"a\" 1}") == "expected `:`"
+
+test_error_number = refused_for (decode "[1.2.3]") == "invalid number"
+
+test_error_reason = refused_for (decode "[1, nope]") == "invalid literal"
+
+test_error_trailing = refused_at (decode "1 x") == 3
 
 test_roundtrip =
   text = "\{\"a\":[1,2.5,\"x\"],\"b\":null}"
-  re_encoded? (decode text) text
+  encodes_back? (decode text) text
 
-# `decode` answers a value or none, and a none where a value is wanted is
-# refused at check. These two dispatch on it once each, so a decode that
-# failed reads as a failed test rather than as a comparison nobody can make.
-fn re_encoded? none _
-  false
+# `decode` answers a `parse_failure` for bad input, so a test dispatches on
+# what it decoded before comparing it.
+fn decodes? text want
+  same? (decode text) want
 
-fn re_encoded? v want
-  encode v == want
-
-fn same? none _
+fn same? (parse_failure _ _) _
   false
 
 fn same? got want
   got == want
+
+fn encodes_back? (parse_failure _ _) _
+  false
+
+fn encodes_back? v text
+  encode v == text
+
+# the byte a text is refused at, and 0 for one that decodes
+fn refused_at (parse_failure at _)
+  at
+
+fn refused_at _
+  0
+
+# why a text is refused, and nothing for one that decodes
+fn refused_for (parse_failure _ why)
+  why
+
+fn refused_for _
+  ""

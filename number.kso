@@ -44,11 +44,11 @@ fn number_char? c
 fn number_end cs p
   if (number_char? cs[p]) (number_end cs (p + 1)) p
 
-fn number_ok p none
-  fail p "invalid number"
+fn number_at start _ none
+  fail start "invalid number"
 
-fn number_ok _ n
-  n
+fn number_at _ p n
+  parsed p n
 
 fn number_start? 45
   true
@@ -73,5 +73,4 @@ fn int_of digits
 
 fn number_value cs p q
   digits = text/slice cs p q
-  raw = if (mark_from? cs p q) (float_of digits) (int_of digits)
-  number_ok p raw
+  if (mark_from? cs p q) (float_of digits) (int_of digits)
