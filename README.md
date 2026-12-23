@@ -9,11 +9,10 @@ decode "{\"a\": [1, 2.5, null]}"     // ["a": [1 2.5 json_null]]
 encode ["a": true "b": [1 2]]        // {"a":true,"b":[1,2]}
 ```
 
-- **decode** — full JSON grammar: objects (string-keyed maps), arrays (lists), strings with every escape including `\uXXXX`, ints and floats, `true`/`false`/`null`. Text that is not JSON answers `none`.
-- **decode!** — the same parse for text you know is JSON. It answers a box holding the value, or a failure carrying `parse_failure position reason` with 1-based byte positions, which rides to the endpoint or to a rescue in another package.
+- **decode** — full JSON grammar: objects (string-keyed maps), arrays (lists), strings with every escape including `\uXXXX`, ints and floats, `true`/`false`/`null`. Text that is not JSON answers a `parse_failure`, whose `position` is the 1-based byte the decoder stopped at and whose `reason` says why. The caller gives it an arm of its own.
 - **encode** — canonical output: sorted object keys, compact separators, escaped strings. Encoding is dispatch: one `encode` overload per JSON-visible type.
 
-The parser has no error-handling code. Kanso's auto-propagation carries every failure past the continuation functions it reaches; the happy path is the only path written. Every design decision this library forced on the language is documented at https://kanso-lang.dev/decisions.html.
+Every step of the parser answers either a position and a value or a `parse_failure`, and each step hands a failure on with an arm of its own. Every design decision this library forced on the language is documented at https://kanso-lang.dev/decisions.html.
 
 ## running the tests
 
@@ -23,7 +22,7 @@ git clone https://github.com/ClayShentrup/kanso-json
 ./kanso/target/release/kanso test kanso-json/json.kso
 ```
 
-16 tests: decoding every value class, escapes, unicode, whitespace, error positions, trailing-garbage detection, canonical encoding, and roundtripping.
+The tests cover decoding every value class, escapes, unicode, whitespace, error positions, trailing-garbage detection, canonical encoding, and roundtripping.
 
 ## status
 
