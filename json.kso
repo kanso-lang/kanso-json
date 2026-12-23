@@ -21,8 +21,10 @@ pub fn decode s
 fn elem_onto acc x
   encode_onto (text/append acc 44) x
 
+# Everything the encoder appends is text or an ascii byte, so the bytes are
+# text already and the arm for `none` is never taken.
 pub fn encode v
-  text/utf8 (encode_onto (text/bytes "") v)
+  written (text/utf8 (encode_onto (text/bytes "") v))
 
 fn encode_items acc xs i
   return acc if i < 1 or length xs < i
@@ -83,3 +85,9 @@ fn finish cs (parsed p v)
 
 fn pair_onto acc k v
   entry_onto (text/append acc 44) k v
+
+fn written none
+  ""
+
+fn written s
+  s
