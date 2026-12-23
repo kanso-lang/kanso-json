@@ -133,7 +133,7 @@ fn str_low _ p _ _ none
 fn str_low cs p acc high low
   scalar = 65536 + (high - 55296) * 1024 + (low - 56320)
   if (56319 < low and low < 57344)
-    str_chars cs (p + 12) (text/append acc (text/from_code scalar))
+    str_chars cs (p + 12) (with_code acc (text/from_code scalar))
     fail p "a high surrogate needs a low surrogate beside it"
 
 # the low half is only read once `\u` is seen: past the string's end there
@@ -158,8 +158,16 @@ fn unicode_at _ p _ none
 
 fn unicode_at cs p acc code
   if (code < 55296 or 57343 < code)
-    str_chars cs (p + 6) (text/append acc (text/from_code code))
+    str_chars cs (p + 6) (with_code acc (text/from_code code))
     str_surrogate cs p acc code
+
+# A character's bytes after the ones so far. The callers have ruled out the
+# surrogates, the only codes four hex digits can spell that name none.
+fn with_code acc none
+  acc
+
+fn with_code acc c
+  text/append acc c
 
 fn string_at cs 34 start p
   string_from p (text/utf8 (run_of cs start p))
@@ -172,6 +180,9 @@ fn string_at _ none _ p
 
 fn string_at cs _ start p
   string_scan cs start (p + 1)
+
+fn string_from p none
+  fail p "invalid utf-8 in string"
 
 fn string_from p _:<some>effect
   fail p "invalid utf-8 in string"
