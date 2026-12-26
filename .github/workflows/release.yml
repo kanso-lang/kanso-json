@@ -1,0 +1,40 @@
+name: release
+
+# A release is the version VERSION names, tagged vX.Y.Z on the main commit
+# that first carries it. `kanso install` resolves a hako's highest such tag.
+# Raising VERSION in a pull request is how a release is made; a push to main
+# whose version is already tagged does nothing.
+#
+# A lock records a tag's sha, so a published tag is never moved or deleted.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: tag the version VERSION names, once
+        run: |
+          set -e
+          v="v$(tr -d ' \n' < VERSION)"
+          if ! printf '%s' "$v" | grep -qxE 'v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::VERSION must read X.Y.Z, and it reads ${v#v}"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then
+            echo "$v is already tagged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$v" "$GITHUB_SHA" -m "kanso-json $v"
+          git push origin "refs/tags/$v"
+          echo "tagged $v at $GITHUB_SHA"
