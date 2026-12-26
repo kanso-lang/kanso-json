@@ -24,6 +24,10 @@ git clone https://github.com/ClayShentrup/kanso-json
 
 The tests cover decoding every value class, escapes, unicode, whitespace, error positions, trailing-garbage detection, canonical encoding, and roundtripping.
 
+## releases
+
+`VERSION` names the release. When a pull request that raises it merges, `.github/workflows/release.yml` tags that commit `vX.Y.Z`, and `kanso install` resolves the highest such tag.
+
 ## status
 
 Tracks the kanso reference interpreter on main; a copy at `lib/json/json.kso` in the kanso repo runs in that project's CI as its integration suite. This repo becomes the canonical package when the kanso package manager ships.
