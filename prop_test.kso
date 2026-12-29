@@ -1,0 +1,163 @@
+import "std/list"
+import "std/prop"
+import "std/text"
+
+type map_entry
+  k
+  v
+
+type ws_case
+  padded
+  value
+
+# Property-based tests for JSON encoding and decoding: roundtrip invariants
+# across strings (including control characters and escapes), nested structures,
+# whitespace insensitivity, and total-parser safety on arbitrary inputs.
+test_prop_int_roundtrip =
+  gen = prop/int
+  prop/for_all gen (n -> prop_same? (decode (encode n)) n)
+
+test_prop_bool_roundtrip =
+  gen = prop/bool
+  prop/for_all gen (b -> prop_same? (decode (encode b)) b)
+
+test_prop_string_roundtrip =
+  gen = json_string_gen ()
+  prop/for_all gen (s -> prop_same? (decode (encode s)) s)
+
+test_prop_nested_roundtrip =
+  gen = json_value_gen 2
+  prop/for_all gen (v -> prop_roundtrips? v)
+
+test_prop_whitespace_invariant =
+  gen = prop/map3 (ws_gen ()) (ws_gen ()) (json_value_gen 2) make_ws_case
+  prop/for_all gen (c -> prop_same? (decode c.padded) c.value)
+
+test_prop_arbitrary_input_never_crashes =
+  gen = fuzz_text_gen ()
+  prop/for_all gen (s -> valid_outcome? (decode s))
+
+fn make_ws_case lead trail v
+  ws_case "{lead}{encode v}{trail}" v
+
+fn prop_roundtrips? v
+  encoded = encode v
+  decoded = decode encoded
+  prop_same? decoded v and prop_encodes_back? decoded encoded
+
+fn prop_same? (parse_failure _ _) _
+  false
+
+fn prop_same? got want
+  got == want
+
+fn prop_encodes_back? (parse_failure _ _) _
+  false
+
+fn prop_encodes_back? v text
+  encode v == text
+
+fn valid_outcome? (parse_failure pos why)
+  pos >= 1 and length why > 0
+
+fn valid_outcome? _
+  true
+
+fn json_string_gen ()
+  prop/map (small_list (ascii_or_control ()) 16) bytes_to_str
+
+fn ascii_or_control ()
+  prop/one_of [
+    prop/int_between 0 31
+    pick_byte [34 92 47 98 102 110 114 116 117 123 125 91 93]
+    prop/int_between 32 126
+  ]
+
+fn fuzz_text_gen ()
+  prop/map (small_list (fuzz_byte ()) 32) bytes_to_str
+
+fn fuzz_byte ()
+  special = [
+    9
+    10
+    13
+    32
+    34
+    43
+    44
+    45
+    46
+    47
+    48
+    49
+    57
+    58
+    69
+    91
+    92
+    93
+    97
+    101
+    102
+    110
+    114
+    116
+    117
+    123
+    125
+  ]
+  prop/one_of [(pick_byte special) (prop/int_between 0 127)]
+
+fn ws_gen ()
+  prop/map (small_list (pick_byte [9 10 13 32]) 6) bytes_to_str
+
+fn small_list g limit
+  prop/and_then (prop/int_between 0 limit) (n -> list_of_len g n)
+
+fn list_of_len _ 0
+  prop/constant []
+
+fn list_of_len g n
+  prop/map2 (list_of_len g (n - 1)) g (xs x -> push xs x)
+
+fn pick_byte xs
+  prop/map (prop/int_between 1 (length xs)) (i -> xs[i])
+
+fn bytes_to_str bs
+  as_str (text/utf8 bs)
+
+fn as_str none
+  ""
+
+fn as_str s
+  s
+
+fn json_leaf_gen ()
+  prop/one_of [
+    prop/constant json_null
+    prop/bool
+    prop/int_between -10000 10000
+    json_string_gen ()
+  ]
+
+fn json_value_gen 0
+  json_leaf_gen ()
+
+fn json_value_gen depth
+  child = json_value_gen (depth - 1)
+  pair_gen = prop/map2 (key_gen ()) child make_entry
+  prop/one_of [
+    json_leaf_gen ()
+    small_list child 4
+    prop/map (small_list pair_gen 4) entries_to_map
+  ]
+
+fn make_entry k v
+  map_entry k v
+
+fn key_gen ()
+  ch = prop/one_of [(prop/int_between 97 122) (pick_byte [34 92 10 0 32])]
+  prop/map (small_list ch 6) bytes_to_str
+
+fn entries_to_map es
+  list/fold es {} (acc e -> put acc e.k e.v)
